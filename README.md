@@ -27,9 +27,9 @@ URLs/metadata in the database.
    The auth and library contexts keep user/session and library state available
    across pages.
 3. During local development, Vite forwards `/api` requests to the backend at
-   `http://localhost:8080`. In the container deployment, Nginx serves the
-   built frontend, forwards `/api/` to the backend container, and falls back to
-   `index.html` for client-side routes.
+   `http://localhost:8080` (unless `VITE_API_BASE_URL` is set). In the
+   container deployment, Nginx serves the built frontend, forwards `/api/` to
+   `BACKEND_URL`, and falls back to `index.html` for client-side routes.
 4. Spring MVC controllers validate and route requests into services.
    Repositories use JPA to read and write PostgreSQL data. Spring Security
    validates JWT bearer tokens for protected operations.
@@ -50,7 +50,7 @@ ott/
 ├── .env.local                         # Local environment settings/secrets (ignored by Git)
 ├── frontend/
 │   ├── Dockerfile                     # Vite build followed by Nginx runtime image
-│   ├── nginx.conf                     # SPA fallback and /api reverse proxy
+│   ├── nginx.conf                     # SPA fallback and configurable /api reverse proxy
 │   ├── index.html                     # Browser document and React mount point
 │   ├── package.json                   # Frontend dependencies and npm scripts
 │   ├── package-lock.json
@@ -280,6 +280,7 @@ per-kind upload limits and accepted file extensions are enforced by
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `VITE_API_BASE_URL` | Empty string | Optional API origin/prefix. Leave empty for the Vite proxy or same-origin Nginx setup. |
+| `BACKEND_URL` | `https://ott-tix0.onrender.com` in the frontend image | Nginx API upstream used by the frontend container. Set to `http://backend:8080` when using the included Docker Compose setup. |
 
 Vite environment variables are compiled into the frontend build. For a
 separately hosted frontend and API, set `VITE_API_BASE_URL` to the API origin
@@ -289,8 +290,12 @@ at build time and set backend `CORS_ORIGINS` to the frontend origin.
 
 The root `docker-compose.yml` builds the Spring Boot and frontend images. The
 frontend is published on host port `80`; its Nginx config proxies `/api/` to
-the `backend` service. Compose expects a root `.env.local` file and does not
-publish the backend port directly.
+`BACKEND_URL`. Compose sets this to `http://backend:8080` so it resolves to the
+backend service on the Compose network. When deploying the frontend container
+separately on Render, the image defaults to the deployed backend URL shown
+above; override `BACKEND_URL` in the Render service environment if that URL
+changes. Compose expects a root `.env.local` file and does not publish the
+backend port directly.
 
 The Compose configuration selects `OTT_STORAGE=s3`, so supply all required
 database, JWT, admin, and S3-compatible storage credentials in `.env.local`
