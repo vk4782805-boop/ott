@@ -1,0 +1,23 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    env_file:
+      - .env.local
+    environment:
+      PORT: 8080
+      JPA_DDL_AUTO: validate
+      OTT_STORAGE: s3
+      OTT_STORAGE_BUCKET: ott-media
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: ""
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+    restart: unless-stopped
