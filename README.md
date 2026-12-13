@@ -1,189 +1,418 @@
-# Zineflix — OTT Streaming Platform
+# Zineflix OTT Platform
 
-A full-stack, Zineflix streaming platform. Binge shows and movies from a
-32-title fictional catalogue, with profiles, watchlists, resume playback, search and a
-personalised home page.
+Zineflix is a full-stack streaming application. Its React web client provides
+catalogue discovery, profiles, watchlists, playback progress, and an admin
+console. A Spring Boot REST API handles authentication, catalogue and library
+operations, persistence, uploads, and media delivery.
 
-- **Frontend:** React 19 + TypeScript + Vite 7 + Tailwind CSS 4 + React Router 7
-- **Backend:** Spring Boot 3.3.5 (Java 17) + Spring Security + JWT
-- **Database:** Neon Lakebase Postgres
+## At a glance
 
-> All titles, people and artwork are fictional. Poster/backdrop art is generated in the
-> browser from palette + motif data, so there are no external image dependencies.
-> Playback uses open sample MP4s and falls back to a simulated **Preview mode** when a
-> stream is unavailable.
+| Area | Technology | Location |
+| --- | --- | --- |
+| Web client | React 19, React Router 7, Vite 7, Tailwind CSS 4, JavaScript/JSX | `frontend/` |
+| API | Java 17, Spring Boot 3.3, Spring MVC, Spring Security, Spring Data JPA | `backend/` |
+| Database | PostgreSQL, configured for Neon | External database via `DATABASE_URL` |
+| Media storage | Local filesystem or S3-compatible Neon Object Storage | `backend/` |
+| Container deployment | Docker Compose, Nginx | Root `docker-compose.yml`, each app's `Dockerfile` |
 
----
+The database and media bucket are external services; Compose does not start a
+database container. The application stores media binaries in storage and media
+URLs/metadata in the database.
 
-## Project structure
+## How the application fits together
 
+1. The browser loads the React single-page app and uses React Router to render
+   the requested page.
+2. The frontend API clients in `frontend/src/lib/` send HTTP requests to `/api`.
+   The auth and library contexts keep user/session and library state available
+   across pages.
+3. During local development, Vite forwards `/api` requests to the backend at
+   `http://localhost:8080`. In the container deployment, Nginx serves the
+   built frontend, forwards `/api/` to the backend container, and falls back to
+   `index.html` for client-side routes.
+4. Spring MVC controllers validate and route requests into services.
+   Repositories use JPA to read and write PostgreSQL data. Spring Security
+   validates JWT bearer tokens for protected operations.
+5. Uploads are stored either under the configured local upload directory or in
+   an S3-compatible bucket. The `/api/media/...` streaming endpoint is enabled
+   when `OTT_STORAGE=s3`.
+
+## Complete source layout
+
+```text
+ott/
+├── README.md
+├── docker-compose.yml                 # Production-oriented frontend/backend services
+├── neon.ts                            # Neon project configuration (bucket and branch policy)
+├── package.json                       # Root Neon tooling dependencies; not the frontend package
+├── package-lock.json
+├── .neon                              # Local Neon project metadata (ignored by Git)
+├── .env.local                         # Local environment settings/secrets (ignored by Git)
+├── frontend/
+│   ├── Dockerfile                     # Vite build followed by Nginx runtime image
+│   ├── nginx.conf                     # SPA fallback and /api reverse proxy
+│   ├── index.html                     # Browser document and React mount point
+│   ├── package.json                   # Frontend dependencies and npm scripts
+│   ├── package-lock.json
+│   ├── vite.config.js                 # Vite plugins, dev port, and backend proxy
+│   └── src/
+│       ├── main.jsx                   # React entry point
+│       ├── App.jsx                    # Providers and application routes
+│       ├── index.css                  # Global styles and Tailwind entry
+│       ├── components/                # Shared UI
+│       │   ├── Artwork.jsx            # Generated/selected title artwork
+│       │   ├── Avatar.jsx              # Profile avatars
+│       │   ├── ContinueRow.jsx         # Continue-watching row
+│       │   ├── Feedback.jsx            # Feedback UI
+│       │   ├── Hero.jsx                # Featured title hero
+│       │   ├── LanguageShelf.jsx       # Language-based catalogue shelf
+│       │   ├── Layout.jsx               # Main app navigation and page shell
+│       │   ├── Logo.jsx                # Brand logo
+│       │   ├── RowShelf.jsx             # Reusable horizontal title shelf
+│       │   ├── SportsCategoryCarousel.jsx
+│       │   ├── SportsShelf.jsx
+│       │   ├── TitleCard.jsx            # Reusable title card
+│       │   └── icons.jsx                # Shared icon components
+│       ├── lib/                        # API clients and reusable data helpers
+│       │   ├── adminApi.js              # Admin API client and multipart uploads
+│       │   ├── api.js                   # User API client and JWT token handling
+│       │   ├── apiBase.js               # API URL construction
+│       │   ├── format.js                # Display formatting helpers
+│       │   ├── images.js                # Image/artwork helpers
+│       │   └── sports.js                # Sports data/helpers
+│       ├── pages/                      # Route-level screens
+│       │   ├── Account.jsx
+│       │   ├── Admin.jsx                # Admin route entry
+│       │   ├── Auth.jsx                 # Sign-in and sign-up
+│       │   ├── Browse.jsx
+│       │   ├── Categories.jsx
+│       │   ├── Games.jsx
+│       │   ├── Home.jsx
+│       │   ├── LiveTv.jsx
+│       │   ├── MyStuff.jsx              # Watchlist and continue watching
+│       │   ├── Profiles.jsx
+│       │   ├── Search.jsx
+│       │   ├── Sports.jsx
+│       │   ├── TitleDetail.jsx
+│       │   ├── Watch.jsx                # Player and playback progress
+│       │   ├── Wildlife.jsx
+│       │   └── admin/                   # Admin console screens and helpers
+│       │       ├── AdminApp.jsx
+│       │       ├── AdminLogin.jsx
+│       │       ├── ContentForm.jsx
+│       │       ├── ContentList.jsx
+│       │       ├── ContentPreview.jsx
+│       │       ├── Dashboard.jsx
+│       │       ├── EpisodeEditor.jsx
+│       │       ├── MediaUpload.jsx
+│       │       ├── UsersDashboard.jsx
+│       │       ├── adminUtils.js
+│       │       ├── contentTypes.js
+│       │       └── ui.jsx
+│       └── state/                      # Shared React state providers
+│           ├── AuthContext.jsx
+│           ├── LibraryContext.jsx
+│           └── ToastContext.jsx
+└── backend/
+    ├── Dockerfile                      # Maven build and Java runtime image
+    ├── pom.xml                         # Maven dependencies and build configuration
+    └── src/
+        └── main/
+            ├── java/com/prime/ott/
+            │   ├── OttApplication.java # Spring Boot entry point
+            │   ├── config/             # Security, JWT, media, Neon, and S3 setup
+            │   │   ├── JwtAuthFilter.java
+            │   │   ├── JwtService.java
+            │   │   ├── MediaConfig.java
+            │   │   ├── NeonDataSourceConfig.java
+            │   │   ├── NeonObjectStorageConfig.java
+            │   │   └── SecurityConfig.java
+            │   ├── dto/                # API request and response data types
+            │   │   ├── AdminDtos.java
+            │   │   ├── AuthDtos.java
+            │   │   ├── CatalogDtos.java
+            │   │   ├── LibraryDtos.java
+            │   │   └── UploadDtos.java
+            │   ├── model/              # JPA entities
+            │   │   ├── Episode.java
+            │   │   ├── Profile.java
+            │   │   ├── Progress.java
+            │   │   ├── Title.java
+            │   │   ├── User.java
+            │   │   └── WatchlistItem.java
+            │   ├── repository/         # Spring Data repositories
+            │   │   ├── ProgressRepository.java
+            │   │   ├── TitleRepository.java
+            │   │   ├── UserRepository.java
+            │   │   └── WatchlistRepository.java
+            │   ├── seed/               # Startup seeders and data migrations
+            │   │   ├── AdminSeeder.java
+            │   │   ├── BrandMigration.java
+            │   │   ├── DataSeeder.java
+            │   │   ├── DemoAccountSeeder.java
+            │   │   ├── LanguageMigration.java
+            │   │   ├── SportsSeeder.java
+            │   │   └── TitleLanguages.java
+            │   ├── service/            # Business logic and storage operations
+            │   │   ├── AdminService.java
+            │   │   ├── AuthService.java
+            │   │   ├── CatalogMapper.java
+            │   │   ├── CatalogService.java
+            │   │   ├── LibraryService.java
+            │   │   ├── ProfileService.java
+            │   │   └── UploadService.java
+            │   └── web/                # REST controllers and API error handling
+            │       ├── AdminController.java
+            │       ├── AdminUploadController.java
+            │       ├── ApiException.java
+            │       ├── AuthController.java
+            │       ├── CatalogController.java
+            │       ├── GlobalExceptionHandler.java
+            │       ├── HealthController.java
+            │       ├── LibraryController.java
+            │       ├── MediaController.java
+            │       └── ProfileController.java
+            └── resources/
+                └── application.properties # Spring configuration and env bindings
 ```
-ott(opencode)/
-├── backend/                     # Spring Boot API
-│   ├── pom.xml
-│   └── src/main/java/com/prime/ott/
-│       ├── config/              # Security, JWT filter/service, CORS
-│       ├── dto/                 # Request/response records
-│       ├── model/               # JPA entities
-│       ├── repository/          # Spring Data JPA repositories
-│       ├── seed/                # Catalogue + demo account seeding
-│       ├── service/             # Auth, catalog, library, profile logic
-│       └── web/                 # REST controllers
-│   └── src/main/resources/application.properties
-├── frontend/                    # React app
-│   ├── src/components/          # Layout, Hero, rows, cards, artwork, icons
-│   ├── src/pages/               # Home, Browse, Search, TitleDetail, Watch, ...
-│   ├── src/state/               # Auth, Library, Toast contexts
-│   ├── src/lib/                 # API client, types, formatters
-│   ├── Dockerfile
-│   └── nginx.conf               # Production SPA + /api reverse proxy
-├── docker-compose.yml           # Production frontend/backend containers
-└── README.md
-```
 
----
+Generated build output (such as `frontend/node_modules`, `frontend/dist`, and
+`backend/target`) is not application source and is not included in the tree.
 
 ## Prerequisites
 
-- **Node.js** 20.19+ (or 22.12+) and npm
-- **JDK 17+** and **Maven 3.9+**
-- **Neon** database URL (`DATABASE_URL`) from your Neon project
+- Node.js 20.19+ or 22.12+, with npm
+- JDK 17+
+- Maven 3.9+
+- A reachable PostgreSQL database; the project is configured for Neon
+- Docker and Docker Compose for container deployment
 
----
+## Local development
 
-## Quick start
+### 1. Configure the backend
 
-### 1. Configure Neon
+Set the required backend environment variables in the process environment or
+in a root `.env.local` file. Spring imports that file when the backend runs from
+`backend/`. Keep credentials private; `.env.local` is ignored by Git.
 
-The backend uses the pooled Neon `DATABASE_URL`. Pull the linked branch values:
+Example shape (replace every placeholder; do not commit real credentials):
 
-```bash
-neon env pull
+```dotenv
+DATABASE_URL=postgresql://<user>:<password>@<host>/<database>?sslmode=require
+JWT_SECRET=<long-random-secret>
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=<strong-unique-password>
+CORS_ORIGINS=http://localhost:5173
+JPA_DDL_AUTO=validate
+OTT_STORAGE=local
+OTT_UPLOAD_DIR=uploads
+OTT_DEMO_ENABLED=false
 ```
 
-This writes root `.env.local`. Keep it out of source control. For local startup,
-the backend reads it from the repository root.
+`DATABASE_URL` must be a PostgreSQL connection URL with credentials. With
+`JPA_DDL_AUTO=validate` (the default), Hibernate validates the existing schema;
+it does not create missing tables. The backend also runs its configured
+startup seeders/migrations. Set the admin credentials explicitly: the
+application configuration contains a development fallback password, which
+must not be used in a deployed environment. The configured admin account is
+ensured on backend startup.
 
-### 2. Run the backend (port 8080)
+### 2. Start the backend
 
-```bash
+```sh
 cd backend
 mvn spring-boot:run
 ```
 
-On first boot the app seeds the catalogue and creates an administrator using
-`ADMIN_EMAIL` and `ADMIN_PASSWORD`. Demo-account seeding is disabled by default.
-Enable `OTT_DEMO_ENABLED=true` only in a local development environment.
-To build a jar instead:
+The API listens on port `8080` by default. To build and run the executable jar:
 
-```bash
+```sh
 mvn -DskipTests package
 java -jar target/ott-1.0.0.jar
 ```
 
-### 3. Run the frontend (port 5173)
+The demo account and demo library data are disabled by default. For local
+development only, set `OTT_DEMO_ENABLED=true`; the demo seeder uses the
+credentials defined in `backend/src/main/java/com/prime/ott/seed/DemoAccountSeeder.java`.
 
-```bash
+### 3. Start the frontend
+
+In another terminal:
+
+```sh
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-Open **http://localhost:5173**. Vite proxies `/api` to `http://localhost:8080`.
+Open <http://localhost:5173>. Vite proxies `/api` to
+<http://localhost:8080>. The frontend has no separate type-check or test npm
+script; `npm run build` runs the Vite production build.
 
----
+## Environment reference
 
-## Environment variables
+### Backend
 
-Backend (production values should be configured using the hosting provider's secret manager):
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | Required | PostgreSQL/Neon connection URL |
+| `JWT_SECRET` | Required | Secret used to sign JWTs; configure a strong random value |
+| `ADMIN_EMAIL` | `admin@gmail.com` | Email for the seeded administrator |
+| `ADMIN_PASSWORD` | `admin123` in application configuration | Admin password; always override outside local development |
+| `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated allowed browser origins |
+| `JPA_DDL_AUTO` | `validate` | Hibernate schema behavior |
+| `PORT` | `8080` | HTTP port |
+| `OTT_STORAGE` | `local` | Upload storage mode: `local` or `s3` |
+| `OTT_UPLOAD_DIR` | `uploads` | Root directory for local uploads |
+| `OTT_STORAGE_BUCKET` | `ott-media` | S3-compatible bucket name |
+| `OTT_DEMO_ENABLED` | `false` | Enables demo-account/library seeding; local development only |
+| `AWS_ENDPOINT_URL_S3` | Required for `s3` | S3-compatible endpoint |
+| `AWS_REGION` | Required for `s3` | Storage region |
+| `AWS_ACCESS_KEY_ID` | Required for `s3` | Storage access key |
+| `AWS_SECRET_ACCESS_KEY` | Required for `s3` | Storage secret key |
 
-| Variable       | Default                                         | Purpose                     |
-| -------------- | ----------------------------------------------- | --------------------------- |
-| `DATABASE_URL` | required                                        | Pooled Neon connection URL  |
-| `JWT_SECRET`   | required                                        | Random signing key (32+ chars) |
-| `ADMIN_EMAIL`  | `admin@gmail.com`                               | Admin login email           |
-| `ADMIN_PASSWORD` | required                                      | Strong admin password       |
-| `CORS_ORIGINS` | localhost origins                               | Comma-separated frontend origins |
-| `JPA_DDL_AUTO` | `validate`                                      | Production schema validation |
-| `OTT_STORAGE`  | `local`                                         | Use `s3` for Neon Object Storage |
-| `OTT_STORAGE_BUCKET` | `ott-media`                                | Neon Object Storage bucket  |
-| `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` | required with `OTT_STORAGE=s3` | Neon bucket credentials |
-| `AWS_ENDPOINT_URL_S3` / `AWS_REGION` | required with `OTT_STORAGE=s3` | Neon bucket endpoint |
-| `OTT_DEMO_ENABLED` | `false`                                      | Enable demo-account seeding only locally |
-| `PORT`         | `8080`                                          | Backend HTTP port           |
+The backend allows uploads up to 2 GB at the servlet/container request layer;
+per-kind upload limits and accepted file extensions are enforced by
+`UploadService`.
 
-Set secrets in `.env.local` for Docker Compose or through your host's secret
-settings. Never commit either env file. To deploy the included Docker setup:
+### Frontend
 
-1. Set `DATABASE_URL`, `JWT_SECRET`, `ADMIN_PASSWORD`, and all `AWS_*` variables.
-2. Set `CORS_ORIGINS` to the public frontend origin.
-3. Keep `JPA_DDL_AUTO=validate` and `OTT_STORAGE=s3`.
-4. Run `docker compose up --build -d`.
-5. Check `https://<your-domain>/api/health`; it returns success only when Postgres is reachable.
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `VITE_API_BASE_URL` | Empty string | Optional API origin/prefix. Leave empty for the Vite proxy or same-origin Nginx setup. |
 
-The frontend and API are served from one origin by Nginx, so no separate
-`VITE_API_BASE_URL` is needed for this Docker setup. For separate frontend and
-backend hosts, build the frontend with `VITE_API_BASE_URL` set to the API origin
-and configure backend CORS to allow the frontend origin.
+Vite environment variables are compiled into the frontend build. For a
+separately hosted frontend and API, set `VITE_API_BASE_URL` to the API origin
+at build time and set backend `CORS_ORIGINS` to the frontend origin.
 
----
+## Docker deployment
 
-## Features
+The root `docker-compose.yml` builds the Spring Boot and frontend images. The
+frontend is published on host port `80`; its Nginx config proxies `/api/` to
+the `backend` service. Compose expects a root `.env.local` file and does not
+publish the backend port directly.
 
-- **Cinematic home page** — auto-rotating hero, Top 10 rail, browse-by-language tiles, genre shelves, membership banner.
-- **Catalogue** — browse Movies / TV shows with genre filters and sort (Featured, Newest, Top rated, A-Z).
-- **Search** — debounced live search across titles, genres, cast and taglines.
-- **Title detail** — synopsis, cast, seasons & episodes, similar titles, watchlist, share.
-- **Profiles** — "Who's watching", create/edit/delete up to 5 profiles with avatars and a Kids toggle.
-- **My Stuff** — per-profile watchlist and continue-watching shelf.
-- **Video player** — custom controls, seek, ±10s, volume, fullscreen, subtitles toggle, keyboard shortcuts
-  (`Space/K` play, `←/→` seek, `M` mute, `F` fullscreen), auto **resume** and **next-episode**.
-- **Progress tracking** — saved periodically and on exit, surfaced as resume bars everywhere.
-- **JWT auth** — BCrypt passwords, stateless bearer tokens, protected library/profile endpoints.
+The Compose configuration selects `OTT_STORAGE=s3`, so supply all required
+database, JWT, admin, and S3-compatible storage credentials in `.env.local`
+(or the deployment environment). The `OTT_STORAGE` and bucket values in the
+Compose service configuration override values from the env file.
 
----
-
-## API overview
-
-| Method | Path                                   | Auth | Description                       |
-| ------ | -------------------------------------- | ---- | --------------------------------- |
-| POST   | `/api/auth/register`                   | –    | Create account + default profile  |
-| POST   | `/api/auth/login`                      | –    | Sign in, returns JWT + user       |
-| GET    | `/api/auth/me`                         | ✓    | Current user with profiles        |
-| GET    | `/api/catalog/home`                    | –    | Hero titles + home rows           |
-| GET    | `/api/catalog/browse`                  | –    | Filtered/sorted catalogue (`type`, `genre`, `language`, `sort`) |
-| GET    | `/api/catalog/languages`               | –    | Language list with title counts   |
-| GET    | `/api/catalog/search?q=`               | –    | Search titles                     |
-| GET    | `/api/catalog/genres`                  | –    | Genre list                        |
-| GET    | `/api/catalog/titles/{idOrSlug}`       | –    | Title detail (+ `profileId`)      |
-| GET    | `/api/catalog/titles/{idOrSlug}/similar` | –  | Related titles                    |
-| GET    | `/api/profiles`                        | ✓    | List profiles                     |
-| POST   | `/api/profiles`                        | ✓    | Create profile                    |
-| PATCH  | `/api/profiles/{id}`                   | ✓    | Update profile                    |
-| DELETE | `/api/profiles/{id}`                   | ✓    | Delete profile                    |
-| GET    | `/api/library/continue`                | ✓    | Continue-watching items           |
-| GET    | `/api/library/watchlist`               | ✓    | Watchlist                         |
-| POST   | `/api/library/watchlist/{titleId}`     | ✓    | Toggle watchlist                  |
-| GET    | `/api/library/progress`                | ✓    | Progress for a title              |
-| PUT    | `/api/library/progress`                | ✓    | Save playback progress            |
-| DELETE | `/api/library/progress`                | ✓    | Clear progress                    |
-
----
-
-## Scripts
-
-Frontend:
-
-```bash
-npm run dev       # dev server on :5173
-npm run build     # type-check + production build
-npm run preview   # preview the production build
+```sh
+docker compose up --build -d
+docker compose logs -f backend
 ```
 
-Backend:
+Check backend/database connectivity at
+<http://localhost/api/health>. The endpoint runs a database query and returns
+healthy only when PostgreSQL is reachable. Configure `CORS_ORIGINS` to the
+public frontend origin for deployments that access the API from a different
+origin.
 
-```bash
-mvn spring-boot:run          # run in dev
-mvn -DskipTests package      # build executable jar
-java -jar target/ott-1.0.0.jar
+## Frontend routes
+
+| Route | Screen |
+| --- | --- |
+| `/` | Redirects to `/home` |
+| `/home` | Home and featured catalogue |
+| `/movies`, `/tv`, `/browse` | Catalogue browsing |
+| `/sports`, `/games`, `/live-tv`, `/wildlife` | Category experiences |
+| `/search` | Search |
+| `/categories` | Categories |
+| `/title/:slug` | Title details |
+| `/watch/:slug` | Playback |
+| `/my-stuff` | Personal library |
+| `/profiles` | Profile selection/management |
+| `/account` | Account |
+| `/signin`, `/signup` | Authentication |
+| `/admin/*` | Admin console |
+
+## REST API
+
+All API paths are under `/api`. User and admin clients store bearer tokens in
+browser local storage and attach them to their respective API requests.
+
+### Authentication and profiles
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/api/auth/register` | Public | Register a user |
+| `POST` | `/api/auth/login` | Public | Sign in and receive an auth response |
+| `GET` | `/api/auth/me` | User token expected | Read the current user |
+| `GET` | `/api/profiles` | User JWT | List profiles for the signed-in user |
+| `POST` | `/api/profiles` | User JWT | Create a profile |
+| `PATCH` | `/api/profiles/{profileId}` | User JWT | Update a profile |
+| `DELETE` | `/api/profiles/{profileId}` | User JWT | Delete a profile |
+
+### Catalogue
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/api/catalog/home` | Public | Featured titles and home rows; optional `kids` |
+| `GET` | `/api/catalog/browse` | Public | Filter titles by `type`, `genre`, `language`, `year`, `contentType`, and `kids`; pagination via `page` and `size`; ordering via `sort` |
+| `GET` | `/api/catalog/search?q=` | Public | Search; optional `type`, `limit`, and `kids` |
+| `GET` | `/api/catalog/genres` | Public | List genres; optional `kids` |
+| `GET` | `/api/catalog/years` | Public | List years; optional `type` and `kids` |
+| `GET` | `/api/catalog/languages` | Public | List languages; optional `kids` |
+| `GET` | `/api/catalog/titles/{idOrSlug}` | Public | Get title details; optional `profileId` |
+| `GET` | `/api/catalog/titles/{idOrSlug}/similar` | Public | Get similar titles; optional `limit` and `kids` |
+| `POST` | `/api/catalog/titles/{idOrSlug}/view` | Public | Register a title view |
+
+### Library and playback progress
+
+Library requests are authenticated with a user JWT and scoped to the supplied
+`profileId`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/library/continue?profileId=...` | Continue-watching titles |
+| `GET` | `/api/library/watchlist?profileId=...` | Get a profile's watchlist |
+| `POST` | `/api/library/watchlist/{titleId}?profileId=...` | Toggle a title in the watchlist |
+| `GET` | `/api/library/progress?profileId=...&titleId=...` | Get playback progress |
+| `PUT` | `/api/library/progress` | Save playback progress |
+| `DELETE` | `/api/library/progress?profileId=...&titleId=...` | Clear playback progress |
+
+### Admin, uploads, and health
+
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/api/admin/login` | Public | Sign in as an administrator |
+| `GET` | `/api/admin/titles` | Admin JWT | List titles |
+| `GET` | `/api/admin/titles/{idOrSlug}` | Admin JWT | Get a title for editing |
+| `POST` | `/api/admin/titles` | Admin JWT | Create a title |
+| `PUT` | `/api/admin/titles/{idOrSlug}` | Admin JWT | Replace/update a title |
+| `PATCH` | `/api/admin/titles/{idOrSlug}/status` | Admin JWT | Change publication status/schedule |
+| `DELETE` | `/api/admin/titles/{idOrSlug}` | Admin JWT | Delete a title |
+| `GET` | `/api/admin/users` | Admin JWT | List user summaries |
+| `POST` | `/api/admin/uploads` | Admin JWT | Upload multipart fields `file` and optional `kind` |
+| `DELETE` | `/api/admin/uploads?url=...` | Admin JWT | Delete an uploaded media object |
+| `GET` | `/api/media/{kind}/{name}` | Public; S3 storage enabled | Stream media; supports byte ranges |
+| `GET` | `/api/health` | Public | Check API and database connectivity |
+
+Upload `kind` is one of `image`, `video`, `subtitle`, or `audio`. The API
+validates file extensions and per-kind size limits before storing the upload.
+
+## Build and verification commands
+
+```sh
+# Frontend
+cd frontend
+npm ci
+npm run build
+
+# Backend
+cd ../backend
+mvn test
+mvn package
 ```
+
+## Security and operations notes
+
+- Never commit `.env`, `.env.local`, Neon credentials, JWT secrets, or storage
+  keys. Use a secret manager for deployed services.
+- Replace the configured admin password before deployment; the documented
+  application fallback is for development only.
+- Keep `JPA_DDL_AUTO=validate` in production and ensure the database schema is
+  prepared before starting the API.
+- Demo seeding is disabled by default and should remain disabled in production.
+- The Compose deployment uses external Neon Postgres and S3-compatible object
+  storage; configure backups and access policies for both services separately.
