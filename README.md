@@ -259,7 +259,7 @@ script; `npm run build` runs the Vite production build.
 | `JWT_SECRET` | Required | Secret used to sign JWTs; configure a strong random value |
 | `ADMIN_EMAIL` | `admin@gmail.com` | Email for the seeded administrator |
 | `ADMIN_PASSWORD` | `admin123` in application configuration | Admin password; always override outside local development |
-| `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Comma-separated allowed browser origins |
+| `CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173,https://ott-1-xing.onrender.com` | Comma-separated allowed browser origins |
 | `JPA_DDL_AUTO` | `validate` | Hibernate schema behavior |
 | `PORT` | `8080` | HTTP port |
 | `OTT_STORAGE` | `local` | Upload storage mode: `local` or `s3` |
@@ -310,8 +310,11 @@ docker compose logs -f backend
 Check backend/database connectivity at
 <http://localhost/api/health>. The endpoint runs a database query and returns
 healthy only when PostgreSQL is reachable. Configure `CORS_ORIGINS` to the
-public frontend origin for deployments that access the API from a different
-origin.
+public frontend origin. For the current Render deployment, set the backend
+service's `CORS_ORIGINS` environment variable to
+`https://ott-1-xing.onrender.com` (without a trailing slash). An environment
+variable overrides the application default, so an existing value must be
+updated there as well. Restart/redeploy the backend after changing it.
 
 ## Frontend routes
 
