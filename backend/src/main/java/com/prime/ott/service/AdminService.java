@@ -69,9 +69,9 @@ public class AdminService {
     };
 
     public static final String DEFAULT_VIDEO =
-            "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
+            "https://media.w3.org/2010/05/bunny/movie.mp4";
     public static final String DEFAULT_TRAILER =
-            "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4";
+            "https://media.w3.org/2010/05/sintel/trailer.mp4";
     private static final String DEFAULT_CERTIFICATION = "U/A 16+";
 
     private final UserRepository userRepository;

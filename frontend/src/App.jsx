@@ -15,6 +15,7 @@ import Search from './pages/Search'
 import Categories from './pages/Categories'
 import TitleDetailPage from './pages/TitleDetail'
 import Watch from './pages/Watch'
+import HomeTheatre from './pages/HomeTheatre'
 import MyStuff from './pages/MyStuff'
 import Profiles from './pages/Profiles'
 import Account from './pages/Account'
@@ -83,6 +84,7 @@ export default function App() {
           <Route path="/account" element={<Account />} />
         </Route>
         <Route path="/watch/:slug" element={<Watch />} />
+        <Route path="/home-theatre/:code" element={<HomeTheatre />} />
         <Route path="/admin/*" element={<Admin />} />
         <Route path="/signin" element={<Auth mode="signin" />} />
         <Route path="/signup" element={<Auth mode="signup" />} />

@@ -279,3 +279,78 @@ export function SparkleIcon({ className = base }) {
     </svg>
   )
 }
+
+export function MicIcon({ className = base, muted = false }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6" />
+      {muted && <path d="m4 4 16 16" strokeWidth="2" />}
+    </svg>
+  )
+}
+
+export function VideoIcon({ className = base, off = false }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2.5" y="6" width="13" height="12" rx="2.5" />
+      <path d="m15.5 10.5 6-3.5v10l-6-3.5" />
+      {off && <path d="m3 3 18 18" strokeWidth="2" />}
+    </svg>
+  )
+}
+
+export function ChatIcon({ className = base }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H6l-3 2v-6.2A8.5 8.5 0 1 1 21 11.5Z" />
+      <path d="M8 9h8M8 13h5" />
+    </svg>
+  )
+}
+
+export function SendIcon({ className = base }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="m21 3-9.2 18-2.4-7.4L2 11.2 21 3Z" />
+      <path d="M21 3 9.4 13.6" />
+    </svg>
+  )
+}
+
+export function CopyIcon({ className = base }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3" />
+    </svg>
+  )
+}
+
+export function TimerIcon({ className = base }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="13.5" r="7.5" />
+      <path d="M12 9v4.5l3 2M9.5 2.5h5" />
+    </svg>
+  )
+}
+
+export function UsersIcon({ className = base }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="9" cy="8" r="3.2" />
+      <path d="M2.8 20a6.2 6.2 0 0 1 12.4 0" />
+      <path d="M16 5.2a3.2 3.2 0 0 1 0 5.6M17.5 14.3A6.2 6.2 0 0 1 21.2 20" />
+    </svg>
+  )
+}
+
+export function LinkIcon({ className = base }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M10 13.5a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1.5 1.5" />
+      <path d="M14 10.5a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1.5-1.5" />
+    </svg>
+  )
+}

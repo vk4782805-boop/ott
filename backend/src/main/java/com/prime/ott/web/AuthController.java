@@ -30,6 +30,9 @@ public class AuthController {
 
     @GetMapping("/me")
     public AuthDtos.UserResponse me(Authentication authentication) {
+        if (authentication == null || authentication.getName() == null) {
+            throw ApiException.unauthorized("Please sign in to continue");
+        }
         return authService.me(authentication.getName());
     }
 }

@@ -371,6 +371,15 @@ export default function Watch() {
     setParams(next, { replace: true })
   }
 
+  function returnToPreviousPage() {
+    const historyIndex = window.history.state?.idx
+    if (typeof historyIndex === 'number' && historyIndex > 0) {
+      navigate(-1)
+      return
+    }
+    navigate('/home', { replace: true })
+  }
+
   function poke() {
     setControls(true)
     window.clearTimeout(hideTimer.current)
@@ -509,9 +518,9 @@ export default function Watch() {
         }`}
       >
         <button
-          onClick={() => navigate(`/title/${detail.slug}`)}
+          onClick={returnToPreviousPage}
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur transition hover:bg-black/70"
-          aria-label="Back to title"
+          aria-label="Go back"
         >
           <BackIcon className="h-5 w-5" />
         </button>

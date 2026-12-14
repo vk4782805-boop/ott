@@ -42,7 +42,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/admin/login").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/api/media/**", "/api/auth/**", "/api/catalog/**", "/api/titles/**", "/error").permitAll()
+                        .requestMatchers("/api/media/**", "/api/auth/**", "/api/catalog/**", "/api/titles/**", "/api/home-theatre/**", "/error").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(ex -> ex.authenticationEntryPoint((request, response, authException) -> {

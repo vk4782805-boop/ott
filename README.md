@@ -316,6 +316,26 @@ service's `CORS_ORIGINS` environment variable to
 variable overrides the application default, so an existing value must be
 updated there as well. Restart/redeploy the backend after changing it.
 
+### Home Theatre share links
+
+Home Theatre invite links are generated in the browser from
+`window.location.origin` (`frontend/src/lib/homeTheatre.js`), so they always
+use the URL the app was opened with:
+
+- Local dev: `http://localhost:5173/home-theatre/<CODE>`
+- Deployed: `https://<frontend-service>.onrender.com/home-theatre/<CODE>`
+
+No environment variable or code change is needed for this. Two things must
+work on the deployed host for the link to actually join a room:
+
+- The frontend must proxy WebSocket upgrades for
+  `/api/home-theatre/ws/room` to the backend. The bundled
+  `frontend/nginx.conf` does this. On a Render static site, API and WebSocket
+  requests go directly to `VITE_API_BASE_URL`, so set that at build time.
+- If the frontend is a static site rather than the Nginx container, add a
+  rewrite so `/home-theatre/*` serves `index.html` (the Nginx container already
+  falls back to `index.html`).
+
 ## Frontend routes
 
 | Route | Screen |

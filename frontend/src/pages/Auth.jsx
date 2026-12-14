@@ -13,8 +13,9 @@ export default function Auth({ mode }) {
   const from = location.state?.from ?? '/home'
 
   const [name, setName] = useState('')
-  const [email, setEmail] = useState(mode === 'signin' ? 'demo@zineflix.test' : '')
-  const [password, setPassword] = useState(mode === 'signin' ? 'demo1234' : '')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -30,6 +31,14 @@ export default function Auth({ mode }) {
     }
     if (mode === 'signup' && !name.trim()) {
       setError('Tell us your name so we can set up your account.')
+      return
+    }
+    if (mode === 'signup' && !confirmPassword) {
+      setError('Confirm your password to continue.')
+      return
+    }
+    if (mode === 'signup' && password !== confirmPassword) {
+      setError('Passwords do not match.')
       return
     }
     setBusy(true)
@@ -116,7 +125,7 @@ export default function Auth({ mode }) {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   autoComplete="name"
-                  placeholder="Vijay Kumar"
+                  placeholder="Enter your name"
                   className="mt-1.5 w-full rounded-md border border-white/15 bg-white/[0.04] px-3.5 py-3 text-sm text-white placeholder:text-white/30 focus:border-prime focus:outline-none"
                 />
               </div>
@@ -161,6 +170,23 @@ export default function Auth({ mode }) {
               />
             </div>
 
+            {!isSignIn && (
+              <div>
+                <label htmlFor="confirm-password" className="text-[12px] uppercase tracking-[0.16em] text-white/40">
+                  Confirm password
+                </label>
+                <input
+                  id="confirm-password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  autoComplete="new-password"
+                  placeholder="Confirm your password"
+                  className="mt-1.5 w-full rounded-md border border-white/15 bg-white/[0.04] px-3.5 py-3 text-sm text-white placeholder:text-white/30 focus:border-prime focus:outline-none"
+                />
+              </div>
+            )}
+
             {error && (
               <p className="rounded-md border border-red-500/40 bg-red-950/40 px-3 py-2.5 text-[12.5px] text-red-100">
                 {error}
@@ -177,10 +203,22 @@ export default function Auth({ mode }) {
           </form>
 
           {isSignIn && (
-            <div className="mt-4 rounded-md border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-[12px] text-white/55">
-              <span className="font-medium text-white/75">Demo account</span> — pre-filled above:
-              <br />
-              demo@zineflix.test · demo1234
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-md border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-[12px] text-white/55">
+              <p>
+                <span className="font-medium text-white/75">Demo account</span>:
+                <br />
+                demo@zineflix.test · demo1234
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setEmail('demo@zineflix.test')
+                  setPassword('demo1234')
+                }}
+                className="shrink-0 rounded border border-white/15 px-2.5 py-1.5 font-semibold text-white/75 transition hover:border-white/40 hover:text-white"
+              >
+                Auto-fill
+              </button>
             </div>
           )}
 

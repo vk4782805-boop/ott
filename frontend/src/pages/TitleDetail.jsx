@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../lib/api'
+import { createHomeTheatre, rememberHostToken } from '../lib/homeTheatre'
 import { runtimeLabel, timeLabel, titleMeta } from '../lib/format'
 import { episodeStill, titleBackdrop } from '../lib/images'
 import { useAuth } from '../state/AuthContext'
@@ -9,6 +10,7 @@ import { useToast } from '../state/ToastContext'
 import { Artwork, StillArt } from '../components/Artwork'
 import { ErrorState, Spinner } from '../components/Feedback'
 import { ZineflixCheck } from '../components/Logo'
+import { HomeTheatreShareModal } from '../components/HomeTheatreShareModal'
 import { TitleCardView } from '../components/TitleCard'
 import {
   BackIcon,
@@ -32,6 +34,10 @@ export default function TitleDetailPage() {
   const [progress, setProgress] = useState(null)
   const [season, setSeason] = useState(1)
   const [error, setError] = useState(null)
+  const [theatreOpen, setTheatreOpen] = useState(false)
+  const [theatreParty, setTheatreParty] = useState(null)
+  const [theatreBusy, setTheatreBusy] = useState(false)
+  const [theatreError, setTheatreError] = useState(null)
 
   const load = useCallback(async () => {
     setError(null)
@@ -67,6 +73,12 @@ export default function TitleDetailPage() {
       .catch(() => setProgress(null))
   }, [user, profile, detail])
 
+  useEffect(() => {
+    setTheatreOpen(false)
+    setTheatreParty(null)
+    setTheatreError(null)
+  }, [slug])
+
   const activeSeason = useMemo(
     () => detail?.seasons.find((s) => s.number === season) ?? detail?.seasons[0],
     [detail, season],
@@ -91,6 +103,37 @@ export default function TitleDetailPage() {
       push('Link copied to clipboard', 'success')
     } catch {
       push('Could not copy link', 'error')
+    }
+  }
+
+  async function openHomeTheatre() {
+    setTheatreOpen(true)
+    setTheatreError(null)
+    if (theatreParty) return
+    setTheatreBusy(true)
+    try {
+      const episodeId =
+        detail.type === 'SERIES'
+          ? resumeEpisode?.id || activeSeason?.episodes?.[0]?.id || detail.seasons?.[0]?.episodes?.[0]?.id || null
+          : null
+      const startSeconds =
+        detail.type === 'SERIES'
+          ? progress?.episodeId && progress.episodeId === episodeId
+            ? progress.positionSeconds
+            : 0
+          : progress?.positionSeconds || 0
+      const created = await createHomeTheatre({
+        slug: detail.slug,
+        episodeId,
+        hostName: profile?.name || user?.name || 'Host',
+        startSeconds,
+      })
+      rememberHostToken(created.code, created.hostToken)
+      setTheatreParty(created.party)
+    } catch (err) {
+      setTheatreError(err instanceof Error ? err.message : 'Could not start the home theatre')
+    } finally {
+      setTheatreBusy(false)
     }
   }
 
@@ -166,9 +209,9 @@ export default function TitleDetailPage() {
               {(detail.type === 'MOVIE' || detail.type === 'SERIES') && (
                 <button
                   type="button"
-                  disabled
-                  title="Home Theatre functionality coming soon"
-                  className="inline-flex cursor-not-allowed items-center gap-2 rounded-md border border-white/20 bg-white/5 px-4 py-2.5 text-sm font-semibold text-white/55"
+                  onClick={() => void openHomeTheatre()}
+                  disabled={theatreBusy}
+                  className="inline-flex items-center gap-2 rounded-md border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-semibold backdrop-blur transition hover:border-white hover:bg-white/20 disabled:cursor-wait disabled:opacity-60"
                 >
                   <FilmIcon className="h-4 w-4" />
                   Home Theatre
@@ -324,6 +367,51 @@ export default function TitleDetailPage() {
           </div>
         </section>
       )}
+
+      {theatreOpen && !theatreParty && (
+        <div className="fixed inset-0 z-[95] flex items-center justify-center px-4">
+          <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setTheatreOpen(false)} />
+          <div className="relative w-full max-w-sm rounded-2xl border border-white/10 bg-panel p-6 text-center shadow-2xl">
+            {theatreBusy ? (
+              <>
+                <span className="mx-auto block h-9 w-9 animate-spin rounded-full border-2 border-white/15 border-t-prime" />
+                <p className="mt-4 text-sm font-semibold">Creating your home theatre…</p>
+                <p className="mt-1 text-[12px] text-white/45">Preparing your invite and QR code.</p>
+              </>
+            ) : (
+              <>
+                <h2 className="text-lg font-bold">Could not start the home theatre</h2>
+                <p className="mt-2 text-sm text-white/55">{theatreError || 'Please try again.'}</p>
+                <div className="mt-5 flex justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void openHomeTheatre()}
+                    className="rounded-md bg-prime px-4 py-2 text-sm font-semibold text-white transition hover:bg-prime-deep"
+                  >
+                    Try again
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTheatreOpen(false)}
+                    className="rounded-md border border-white/20 px-4 py-2 text-sm font-semibold text-white/75 transition hover:border-white hover:text-white"
+                  >
+                    Close
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      <HomeTheatreShareModal
+        open={theatreOpen && Boolean(theatreParty)}
+        party={theatreParty}
+        isHost
+        onClose={() => setTheatreOpen(false)}
+        onNext={() => theatreParty && navigate(`/home-theatre/${theatreParty.code}`)}
+        nextLabel="Next"
+      />
     </div>
   )
 }
