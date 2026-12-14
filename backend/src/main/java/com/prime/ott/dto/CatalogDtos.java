@@ -31,7 +31,8 @@ public final class CatalogDtos {
             String subtitle,
             String bannerUrl,
             String landscapeUrl,
-            String logoUrl) {
+            String logoUrl,
+            String trailerUrl) {
     }
 
     public record EpisodeDto(

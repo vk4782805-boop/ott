@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
-import { runtimeLabel, timeLabel } from '../lib/format'
+import { timeLabel } from '../lib/format'
 import { titleBackdrop } from '../lib/images'
 import { useAuth } from '../state/AuthContext'
 import { useToast } from '../state/ToastContext'
@@ -10,6 +10,8 @@ import { ErrorState, Spinner } from '../components/Feedback'
 import {
   BackIcon,
   CcIcon,
+  CheckIcon,
+  ChevronLeftIcon,
   ChevronRightIcon,
   FullscreenIcon,
   InfoIcon,
@@ -17,6 +19,31 @@ import {
   SettingsIcon,
   VolumeIcon,
 } from '../components/icons'
+
+const QUALITY_OPTIONS = [
+  { id: 'AUTO', label: 'Auto' },
+  { id: '1080', label: '1080p' },
+  { id: '720', label: '720p' },
+  { id: '480', label: '480p' },
+  { id: '360', label: '360p' },
+]
+
+const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2]
+
+function SettingsRow({ label, value, onClick, disabled = false }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="flex w-full items-center gap-3 px-3 py-2 text-left text-[12.5px] text-white/80 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+    >
+      <span className="shrink-0 font-medium">{label}</span>
+      <span className="ml-auto min-w-0 truncate text-[11.5px] text-white/45">{value}</span>
+      <ChevronRightIcon className="h-3.5 w-3.5 shrink-0 text-white/35" />
+    </button>
+  )
+}
 
 function PauseIcon({ className = 'h-5 w-5' }) {
   return (
@@ -63,10 +90,18 @@ export default function Watch() {
   const [current, setCurrent] = useState(0)
   const [duration, setDuration] = useState(0)
   const [muted, setMuted] = useState(false)
+  const [volume, setVolume] = useState(1)
   const [previewMode, setPreviewMode] = useState(false)
   const [ended, setEnded] = useState(false)
   const [controls, setControls] = useState(true)
   const [captions, setCaptions] = useState(true)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsPane, setSettingsPane] = useState('main')
+  const [quality, setQuality] = useState('AUTO')
+  const [speed, setSpeed] = useState(1)
+  const [audio, setAudio] = useState('Original')
+  const [captionIndex, setCaptionIndex] = useState(0)
+  const [subtitleTracks, setSubtitleTracks] = useState([])
 
   const videoRef = useRef(null)
   const shellRef = useRef(null)
@@ -148,14 +183,60 @@ export default function Watch() {
     resumeAppliedRef.current = false
   }, [sourceUrl])
 
+  function refreshTextTracks() {
+    const video = videoRef.current
+    if (!video) return
+    const list = []
+    for (let index = 0; index < video.textTracks.length; index += 1) {
+      const track = video.textTracks[index]
+      list.push({ index, label: track.label || track.language || `Track ${index + 1}` })
+    }
+    setSubtitleTracks(list)
+  }
+
+  useEffect(() => {
+    setCaptionIndex(0)
+    const id = window.setTimeout(refreshTextTracks, 0)
+    return () => window.clearTimeout(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subtitleUrl, sourceUrl])
+
   useEffect(() => {
     const video = videoRef.current
     if (!video) return
     const tracks = video.textTracks
     for (let index = 0; index < tracks.length; index += 1) {
-      tracks[index].mode = captions ? 'showing' : 'hidden'
+      tracks[index].mode = captions && index === captionIndex ? 'showing' : 'hidden'
     }
-  }, [captions, subtitleUrl, sourceUrl])
+  }, [captions, captionIndex, subtitleUrl, sourceUrl, subtitleTracks.length])
+
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+    video.playbackRate = speed
+  }, [speed, sourceUrl])
+
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+    video.volume = volume
+    video.muted = muted
+  }, [volume, muted, sourceUrl, previewMode])
+
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video || !video.audioTracks) return
+    const tracks = video.audioTracks
+    for (let index = 0; index < tracks.length; index += 1) {
+      const track = tracks[index]
+      if (audio === 'Original') {
+        track.enabled = index === 0
+      } else {
+        const haystack = `${track.label ?? ''} ${track.language ?? ''}`.toLowerCase()
+        track.enabled = haystack.includes(audio.toLowerCase())
+      }
+    }
+  }, [audio, sourceUrl])
 
   // Seek to the saved position as soon as the resume point and video are ready.
   // This runs before the user presses play, so playback never starts from 0.
@@ -347,12 +428,13 @@ export default function Watch() {
   }
 
   function toggleMute() {
-    const video = videoRef.current
-    setMuted((m) => {
-      const next = !m
-      if (video) video.muted = next
-      return next
-    })
+    setMuted((m) => !m)
+  }
+
+  function changeVolume(next) {
+    const value = Math.max(0, Math.min(1, next))
+    setVolume(value)
+    if (value > 0 && muted) setMuted(false)
   }
 
   function toggleFullscreen() {
@@ -383,7 +465,7 @@ export default function Watch() {
   function poke() {
     setControls(true)
     window.clearTimeout(hideTimer.current)
-    if (playing) {
+    if (playing && !settingsOpen) {
       hideTimer.current = window.setTimeout(() => setControls(false), 3000)
     }
   }
@@ -400,9 +482,20 @@ export default function Watch() {
   }, [playing])
 
   useEffect(() => {
+    if (!settingsOpen) return
+    setControls(true)
+    window.clearTimeout(hideTimer.current)
+  }, [settingsOpen])
+
+  useEffect(() => {
     function onKey(event) {
       const target = event.target
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
+      if (event.key === 'Escape' && settingsOpen) {
+        event.preventDefault()
+        setSettingsOpen(false)
+        return
+      }
       switch (event.key.toLowerCase()) {
         case ' ':
         case 'k':
@@ -416,6 +509,14 @@ export default function Watch() {
         case 'arrowright':
           event.preventDefault()
           skip(10)
+          break
+        case 'arrowup':
+          event.preventDefault()
+          changeVolume(volume + 0.05)
+          break
+        case 'arrowdown':
+          event.preventDefault()
+          changeVolume(volume - 0.05)
           break
         case 'f':
           toggleFullscreen()
@@ -431,7 +532,7 @@ export default function Watch() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ended, previewMode, muted, resumeSeconds])
+  }, [ended, previewMode, muted, volume, resumeSeconds, settingsOpen])
 
   function syncFromVideo() {
     const video = videoRef.current
@@ -452,6 +553,86 @@ export default function Watch() {
   const subLine =
     detail.type === 'SERIES' && activeEpisode ? activeEpisode.name : detail.tagline || detail.genres.join(' · ')
 
+  const languageChoices = (() => {
+    const langs = Array.isArray(detail.languages) ? detail.languages.filter(Boolean) : []
+    return [...new Set(['Original', ...langs])]
+  })()
+  const audioOptions = languageChoices.map((language) => ({
+    id: language,
+    label: language === 'Original' ? 'Original audio' : language,
+    selected: audio === language,
+  }))
+
+  const availableSubtitleTracks = subtitleTracks.length
+    ? subtitleTracks
+    : subtitleUrl
+      ? [{ index: 0, label: 'English' }]
+      : []
+  const subtitleOptions = [
+    { id: 'OFF', label: 'Off', selected: !captions },
+    ...availableSubtitleTracks.map((track) => ({
+      id: String(track.index),
+      label: track.label,
+      selected: captions && captionIndex === track.index,
+    })),
+  ]
+
+  const qualityOptions = QUALITY_OPTIONS.map((option) => ({ ...option, selected: quality === option.id }))
+  const speedOptions = SPEED_OPTIONS.map((value) => ({
+    id: String(value),
+    label: value === 1 ? 'Normal (1x)' : `${value}x`,
+    selected: speed === value,
+  }))
+
+  const currentSubtitle = availableSubtitleTracks.find((track) => track.index === captionIndex)
+  const qualityLabel = QUALITY_OPTIONS.find((option) => option.id === quality)?.label ?? 'Auto'
+  const speedLabel = speed === 1 ? 'Normal' : `${speed}x`
+  const subtitlesLabel = captions
+    ? currentSubtitle?.label ?? (subtitleUrl ? 'English' : 'Off')
+    : 'Off'
+  const audioLabel = audio === 'Original' ? 'Original' : audio
+
+  const panes = {
+    audio: { title: 'Audio', items: audioOptions },
+    subtitles: { title: 'Subtitles', items: subtitleOptions },
+    quality: { title: 'Quality', items: qualityOptions },
+    speed: { title: 'Speed', items: speedOptions },
+  }
+  const activePane = panes[settingsPane] ?? null
+
+  function toggleSettings() {
+    if (settingsOpen) {
+      setSettingsOpen(false)
+      return
+    }
+    setSettingsPane('main')
+    setSettingsOpen(true)
+    setControls(true)
+  }
+
+  function chooseSetting(item) {
+    if (settingsPane === 'audio') {
+      setAudio(item.id)
+      push(`Audio: ${item.label}`, 'info')
+    } else if (settingsPane === 'subtitles') {
+      if (item.id === 'OFF') {
+        setCaptions(false)
+        push('Subtitles off', 'info')
+      } else {
+        setCaptions(true)
+        setCaptionIndex(Number(item.id))
+        push(`Subtitles: ${item.label}`, 'info')
+      }
+    } else if (settingsPane === 'quality') {
+      setQuality(item.id)
+      push(`Quality: ${item.label}`, 'info')
+    } else if (settingsPane === 'speed') {
+      setSpeed(Number(item.id))
+      push(`Playback speed: ${item.label}`, 'info')
+    }
+    setSettingsPane('main')
+  }
+
   return (
     <div
       ref={shellRef}
@@ -470,6 +651,8 @@ export default function Watch() {
             readyRef.current = true
             const video = videoRef.current
             if (video && Number.isFinite(video.duration) && video.duration > 0) setDuration(video.duration)
+            if (video) video.playbackRate = speed
+            refreshTextTracks()
           }}
           onTimeUpdate={syncFromVideo}
           onPlay={() => setPlaying(true)}
@@ -528,6 +711,18 @@ export default function Watch() {
           <p className="truncate text-[15px] font-semibold text-white/95">{titleLine}</p>
           <p className="truncate text-[12.5px] text-white/60">{subLine}</p>
         </div>
+        {nextEpisode && (
+          <button
+            onClick={() => goToEpisode(nextEpisode)}
+            className="ml-auto inline-flex shrink-0 items-center gap-2 rounded-md border border-white/15 bg-white/5 px-3 py-1.5 text-[12px] text-white/70 backdrop-blur transition hover:border-white/40 hover:text-white"
+            aria-label={`Play next episode: ${nextEpisode.name}`}
+            title={`Next: ${nextEpisode.name}`}
+          >
+            <span className="hidden max-w-[220px] truncate sm:inline">Next: {nextEpisode.name}</span>
+            <span className="sm:hidden">Next episode</span>
+            <ChevronRightIcon className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
 
       {/* Center play / paused poster */}
@@ -548,41 +743,23 @@ export default function Watch() {
         </button>
       )}
 
-      {/* Ended overlay */}
-      {ended && (
+      {/* Ended overlay (movies only — series use the top-right next button) */}
+      {ended && !nextEpisode && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/75 px-4">
           <div className="w-full max-w-lg overflow-hidden rounded-xl border border-white/10 bg-panel/95 p-6 text-center shadow-2xl backdrop-blur">
-            <p className="text-[11px] uppercase tracking-[0.2em] text-white/45">
-              {nextEpisode ? 'Up next' : 'You finished'}
-            </p>
+            <p className="text-[11px] uppercase tracking-[0.2em] text-white/45">You finished</p>
             <h2 className="mt-2 text-xl font-bold">
-              {nextEpisode
-                ? nextEpisode.name
-                : detail.type === 'SERIES' && activeEpisode
-                  ? `${detail.name} · S${activeEpisode.season} E${activeEpisode.number}`
-                  : detail.name}
+              {detail.type === 'SERIES' && activeEpisode
+                ? `${detail.name} · S${activeEpisode.season} E${activeEpisode.number}`
+                : detail.name}
             </h2>
-            {nextEpisode && (
-              <p className="mt-1 text-[13px] text-white/55">
-                S{nextEpisode.season} E{nextEpisode.number} · {runtimeLabel(nextEpisode.runtimeMinutes)}
-              </p>
-            )}
             <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
-              {nextEpisode ? (
-                <button
-                  onClick={() => goToEpisode(nextEpisode)}
-                  className="inline-flex items-center gap-2 rounded-md bg-white px-5 py-2.5 text-sm font-semibold text-ink transition hover:bg-white/85"
-                >
-                  <PlayIcon className="h-4 w-4" /> Play next episode
-                </button>
-              ) : (
-                <button
-                  onClick={replay}
-                  className="inline-flex items-center gap-2 rounded-md bg-white px-5 py-2.5 text-sm font-semibold text-ink transition hover:bg-white/85"
-                >
-                  <PlayIcon className="h-4 w-4" /> Watch again
-                </button>
-              )}
+              <button
+                onClick={replay}
+                className="inline-flex items-center gap-2 rounded-md bg-white px-5 py-2.5 text-sm font-semibold text-ink transition hover:bg-white/85"
+              >
+                <PlayIcon className="h-4 w-4" /> Watch again
+              </button>
               <button
                 onClick={() => navigate(`/title/${detail.slug}`)}
                 className="inline-flex items-center gap-2 rounded-md border border-white/25 px-4 py-2.5 text-sm font-semibold text-white transition hover:border-white"
@@ -628,17 +805,30 @@ export default function Watch() {
           <button onClick={() => skip(10)} className="rounded-md p-2 text-white/85 transition hover:bg-white/10" aria-label="Forward 10 seconds">
             <SkipForwardIcon />
           </button>
-          <button onClick={toggleMute} className="rounded-md p-2 text-white/85 transition hover:bg-white/10" aria-label={muted ? 'Unmute' : 'Mute'}>
-            <VolumeIcon muted={muted} />
-          </button>
+          <div className="flex items-center">
+            <button onClick={toggleMute} className="rounded-md p-2 text-white/85 transition hover:bg-white/10" aria-label={muted ? 'Unmute' : 'Mute'}>
+              <VolumeIcon muted={muted || volume === 0} />
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={muted ? 0 : Math.round(volume * 100)}
+              onChange={(e) => changeVolume(Number(e.target.value) / 100)}
+              className="pv-range ml-1.5 hidden w-20 sm:block"
+              style={{
+                background: `linear-gradient(to right, var(--color-prime) ${
+                  muted ? 0 : Math.round(volume * 100)
+                }%, rgba(255,255,255,0.25) ${muted ? 0 : Math.round(volume * 100)}%)`,
+              }}
+              aria-label="Volume"
+              title="Volume"
+            />
+          </div>
           <span className="hidden text-[12.5px] font-medium text-white/70 sm:inline">{titleLine}</span>
 
-          <div className="ml-auto flex items-center gap-1.5 sm:gap-2.5">
-            {previewMode && (
-              <span className="hidden rounded border border-white/20 px-2 py-1 text-[10.5px] uppercase tracking-wider text-white/55 sm:inline">
-                Preview
-              </span>
-            )}
+          <div className="relative ml-auto flex items-center gap-1.5 sm:gap-2.5">
             <button
               onClick={() => {
                 setCaptions((c) => !c)
@@ -650,29 +840,68 @@ export default function Watch() {
               <CcIcon />
             </button>
             <button
-              onClick={() => push('Playback quality: Best available (1080p)', 'info')}
-              className="rounded-md p-2 text-white/85 transition hover:bg-white/10"
+              onClick={toggleSettings}
+              className={`rounded-md p-2 transition hover:bg-white/10 ${settingsOpen ? 'bg-white/10 text-white' : 'text-white/85'}`}
               aria-label="Playback settings"
+              aria-expanded={settingsOpen}
             >
               <SettingsIcon />
             </button>
             <button onClick={toggleFullscreen} className="rounded-md p-2 text-white/85 transition hover:bg-white/10" aria-label="Fullscreen">
               <FullscreenIcon />
             </button>
+
+            {settingsOpen && (
+              <>
+                <div className="fixed inset-0 z-30" onClick={() => setSettingsOpen(false)} aria-hidden="true" />
+                <div className="absolute bottom-full right-0 z-40 mb-2 w-[236px] overflow-hidden rounded-xl border border-white/10 bg-[#141416]/98 text-left shadow-[0_24px_70px_rgba(0,0,0,0.85)] backdrop-blur">
+                  {settingsPane === 'main' || !activePane ? (
+                    <div className="py-1">
+                      <SettingsRow label="Audio" value={audioLabel} onClick={() => setSettingsPane('audio')} />
+                      <SettingsRow
+                        label="Subtitles"
+                        value={subtitlesLabel}
+                        onClick={() => setSettingsPane('subtitles')}
+                        disabled={availableSubtitleTracks.length === 0}
+                      />
+                      <SettingsRow label="Quality" value={qualityLabel} onClick={() => setSettingsPane('quality')} />
+                      <SettingsRow label="Speed" value={speedLabel} onClick={() => setSettingsPane('speed')} />
+                    </div>
+                  ) : (
+                    <div>
+                      <div className="flex items-center gap-1.5 border-b border-white/10 px-2 py-2">
+                        <button
+                          type="button"
+                          onClick={() => setSettingsPane('main')}
+                          className="rounded p-1 text-white/60 transition hover:bg-white/10 hover:text-white"
+                          aria-label="Back to settings"
+                        >
+                          <ChevronLeftIcon className="h-4 w-4" />
+                        </button>
+                        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/55">{activePane.title}</p>
+                      </div>
+                      <ul className="max-h-[260px] overflow-y-auto py-1">
+                        {activePane.items.map((item) => (
+                          <li key={item.id}>
+                            <button
+                              type="button"
+                              onClick={() => chooseSetting(item)}
+                              className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-[12.5px] text-white/80 transition hover:bg-white/10"
+                            >
+                              <span className="truncate">{item.label}</span>
+                              {item.selected && <CheckIcon className="h-4 w-4 shrink-0 text-prime" />}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </div>
 
-        {nextEpisode && !ended && (
-          <div className="mt-3 flex items-center justify-end">
-            <button
-              onClick={() => goToEpisode(nextEpisode)}
-              className="inline-flex items-center gap-2 rounded-md border border-white/15 bg-white/5 px-3 py-1.5 text-[12px] text-white/70 transition hover:border-white/40 hover:text-white"
-            >
-              Next: {nextEpisode.name}
-              <ChevronRightIcon className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
       </div>
     </div>
   )

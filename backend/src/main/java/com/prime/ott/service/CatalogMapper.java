@@ -39,7 +39,8 @@ public class CatalogMapper {
                 t.getSubtitle(),
                 t.getBannerUrl(),
                 t.getLandscapeUrl(),
-                t.getLogoUrl());
+                t.getLogoUrl(),
+                DemoMedia.resolve(t.getTrailerUrl(), t.getSlug() + ":trailer"));
     }
 
     public CatalogDtos.EpisodeDto toEpisode(Episode e) {

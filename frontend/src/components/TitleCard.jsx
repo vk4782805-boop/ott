@@ -16,12 +16,15 @@ export function TitleCardView({ title, progress, rank, className = '' }) {
   const previewRef = useRef(null)
   const openTimer = useRef(undefined)
   const closeTimer = useRef(undefined)
+  const trailerTimer = useRef(undefined)
   const introDone = useRef(false)
   const closing = useRef(false)
 
   const [open, setOpen] = useState(false)
   const [entered, setEntered] = useState(false)
   const [layout, setLayout] = useState(null)
+  const [showTrailer, setShowTrailer] = useState(false)
+  const [trailerReady, setTrailerReady] = useState(false)
 
   function canHover() {
     return !(typeof window !== 'undefined' && window.matchMedia && !window.matchMedia('(hover: hover)').matches)
@@ -98,6 +101,7 @@ export function TitleCardView({ title, progress, rank, className = '' }) {
     return () => {
       window.clearTimeout(openTimer.current)
       window.clearTimeout(closeTimer.current)
+      window.clearTimeout(trailerTimer.current)
     }
   }, [])
 
@@ -111,6 +115,18 @@ export function TitleCardView({ title, progress, rank, className = '' }) {
     })
     return () => window.cancelAnimationFrame(id)
   }, [open])
+
+  // Show the artwork first, then roll the trailer after a two-second beat.
+  useEffect(() => {
+    window.clearTimeout(trailerTimer.current)
+    setTrailerReady(false)
+    if (!open || !title.trailerUrl) {
+      setShowTrailer(false)
+      return undefined
+    }
+    trailerTimer.current = window.setTimeout(() => setShowTrailer(true), 2000)
+    return () => window.clearTimeout(trailerTimer.current)
+  }, [open, title.trailerUrl])
 
   // Close instantly if the page or the row scrolls, or on resize.
   useEffect(() => {
@@ -225,6 +241,18 @@ export function TitleCardView({ title, progress, rank, className = '' }) {
                 motif={title.motif}
                 className="aspect-video w-full"
               >
+                {showTrailer && title.trailerUrl && (
+                  <video
+                    src={title.trailerUrl}
+                    className={"absolute inset-0 h-full w-full object-cover transition-opacity duration-500 " + (trailerReady ? "opacity-100" : "opacity-0")}
+                    autoPlay
+                    muted
+                    loop
+                    playsInline
+                    onCanPlay={() => setTrailerReady(true)}
+                    onError={() => setShowTrailer(false)}
+                  />
+                )}
                 <div className="absolute inset-0 bg-gradient-to-t from-panel via-panel/25 to-transparent" />
                 <span className="absolute right-2 top-2 rounded bg-black/55 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.12em] text-white/85">
                   {title.type === 'SERIES'
